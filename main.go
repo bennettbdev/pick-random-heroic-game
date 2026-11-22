@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 
 	"github.com/bennettbdev/pick-random-heroic-game/internal/gstructs"
 )
@@ -134,15 +135,57 @@ func setupFlags() Flags {
 	return chosenFlags
 }
 
+func filterGames(games []gstructs.GameEntry, flags Flags) []gstructs.GameEntry {
+	var resultGames []gstructs.GameEntry = games
+
+	// These flag options are exclusive. example: only return installed games, or only return games that are not installed.
+	// TODO: Update this to allow for BOTH (which should actually be default behavior).
+
+	if flags.Installed {
+		resultGames = slices.DeleteFunc(resultGames, func(g gstructs.GameEntry) bool { return !g.IsInstalled })
+	} else {
+		resultGames = slices.DeleteFunc(resultGames, func(g gstructs.GameEntry) bool { return g.IsInstalled })
+	}
+	if flags.PlayableOffline {
+		resultGames = slices.DeleteFunc(resultGames, func(g gstructs.GameEntry) bool { return !g.CanRunOffline })
+	} else {
+		resultGames = slices.DeleteFunc(resultGames, func(g gstructs.GameEntry) bool { return g.CanRunOffline })
+	}
+	if flags.IncludeDLC {
+		resultGames = slices.DeleteFunc(resultGames, func(g gstructs.GameEntry) bool { return !g.InstallInfo.IsDLC })
+	} else {
+		resultGames = slices.DeleteFunc(resultGames, func(g gstructs.GameEntry) bool { return g.InstallInfo.IsDLC })
+	}
+
+	switch strings.ToLower(flags.SourcePlatform) {
+	case "epic", "e":
+		resultGames = slices.DeleteFunc(resultGames, func(g gstructs.GameEntry) bool { return g.Runner != "legendary" })
+	case "gog", "g":
+		resultGames = slices.DeleteFunc(resultGames, func(g gstructs.GameEntry) bool { return g.Runner != "gog" })
+	case "amazon", "a":
+		resultGames = slices.DeleteFunc(resultGames, func(g gstructs.GameEntry) bool { return g.Runner != "nile" })
+	default:
+		// Nothing
+	}
+
+	return resultGames
+}
+
 func main() {
 	flags := setupFlags()
 	unfilteredGames := collectGameEntries()
 
 	if len(unfilteredGames) <= 0 {
-		log.Fatal("0 Games found.")
+		log.Fatal("No Games found.")
 	}
 
-	resultGames := pickRandomItems(unfilteredGames, flags.Count)
+	filteredGames := filterGames(unfilteredGames, flags)
+	if len(filteredGames) <= 0 {
+		fmt.Println("No games found with the given criteria.")
+		return
+	}
+
+	resultGames := pickRandomItems(filteredGames, flags.Count)
 
 	for _, game := range resultGames {
 		if !flags.Detailed {
