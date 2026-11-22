@@ -2,15 +2,12 @@ package main
 
 import (
 	"encoding/json/v2"
-	"flag"
 	"fmt"
 	"log"
 	"math/rand/v2"
 	"os"
 	"path/filepath"
 	"slices"
-	"strconv"
-	"strings"
 
 	"github.com/bennettbdev/pick-random-heroic-game/internal/gstructs"
 )
@@ -111,93 +108,6 @@ func pickRandomItems[T any](items []T, x int) []T {
 		}
 	}
 	return result
-}
-
-type OptionalBool struct {
-	Value *bool
-}
-
-func (o *OptionalBool) String() string {
-	if o.Value == nil {
-		return "nil"
-	}
-	return strconv.FormatBool(*o.Value)
-}
-
-func (o *OptionalBool) Set(s string) error {
-	v, err := strconv.ParseBool(s)
-	if err != nil {
-		return err
-	}
-	o.Value = &v
-	return nil
-}
-
-// IsBoolFlag allows the flag to be used without an explicit value (e.g., --playable_offline)
-func (o *OptionalBool) IsBoolFlag() bool {
-	return true
-}
-
-type Flags struct {
-	Installed       OptionalBool
-	PlayableOffline OptionalBool
-	IncludeDLC      bool
-	Detailed        bool
-	Count           int
-	SourcePlatform  string
-}
-
-func setupFlags() Flags {
-	var chosenFlags Flags
-
-	flag.Var(&chosenFlags.Installed, "installed", "Only return installed games (true) or uninstalled games (false).")
-	flag.Var(&chosenFlags.PlayableOffline, "playable_offline", "Only return games that are playable offline (true) or not (false).")
-	flag.BoolVar(&chosenFlags.IncludeDLC, "include_dlc", false, "Add DLC to possible game choices.")
-	flag.BoolVar(&chosenFlags.Detailed, "detailed", false, "Include more details for each returned game.")
-	flag.IntVar(&chosenFlags.Count, "count", 1, "How many random game entries to return.")
-	flag.StringVar(&chosenFlags.SourcePlatform, "source_platform", "any", "Filter for a specific platform. Options are: epic|e, gog|g, amazon|a")
-
-	flag.Parse()
-	return chosenFlags
-}
-
-func filterGames(games []gstructs.GameEntry, flags Flags) []gstructs.GameEntry {
-	var resultGames []gstructs.GameEntry = games
-
-	if flags.Installed.Value != nil {
-		if *flags.Installed.Value { // Only return installed games
-			resultGames = slices.DeleteFunc(resultGames, func(g gstructs.GameEntry) bool { return !g.IsInstalled })
-		} else { // Only not installe games
-			resultGames = slices.DeleteFunc(resultGames, func(g gstructs.GameEntry) bool { return g.IsInstalled })
-		}
-	}
-
-	if flags.PlayableOffline.Value != nil {
-		if *flags.PlayableOffline.Value {
-			resultGames = slices.DeleteFunc(resultGames, func(g gstructs.GameEntry) bool { return !g.CanRunOffline })
-		} else {
-			resultGames = slices.DeleteFunc(resultGames, func(g gstructs.GameEntry) bool { return g.CanRunOffline })
-		}
-	}
-
-	if flags.IncludeDLC {
-		resultGames = slices.DeleteFunc(resultGames, func(g gstructs.GameEntry) bool { return !g.InstallInfo.IsDLC })
-	} else {
-		resultGames = slices.DeleteFunc(resultGames, func(g gstructs.GameEntry) bool { return g.InstallInfo.IsDLC })
-	}
-
-	switch strings.ToLower(flags.SourcePlatform) {
-	case "epic", "e":
-		resultGames = slices.DeleteFunc(resultGames, func(g gstructs.GameEntry) bool { return g.Runner != "legendary" })
-	case "gog", "g":
-		resultGames = slices.DeleteFunc(resultGames, func(g gstructs.GameEntry) bool { return g.Runner != "gog" })
-	case "amazon", "a":
-		resultGames = slices.DeleteFunc(resultGames, func(g gstructs.GameEntry) bool { return g.Runner != "nile" })
-	default:
-		// Nothing
-	}
-
-	return resultGames
 }
 
 func main() {
