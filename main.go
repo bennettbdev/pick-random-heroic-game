@@ -124,7 +124,7 @@ func main() {
 		return
 	}
 
-	resultGames := pickRandomItems(filteredGames, flags.Count)
+	resultGames := pickRandomItems(filteredGames, int(flags.Count))
 
 	for _, game := range resultGames {
 		if !flags.Detailed {
