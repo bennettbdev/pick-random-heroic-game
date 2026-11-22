@@ -5,12 +5,10 @@ import (
 	"strings"
 )
 
-type GogLib struct {
-	Games []GameEntry `json:"games"`
-}
-
-type GameLib struct {
-	Games []GameEntry `json:"library"`
+// accept both Amazon/Epic ("library") and GOG ("games") formats
+type LibraryFile struct {
+	Library []GameEntry `json:"library"`
+	Games   []GameEntry `json:"games"`
 }
 
 type GameEntry struct {

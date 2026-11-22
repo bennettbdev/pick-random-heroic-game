@@ -2,8 +2,9 @@ package main
 
 import (
 	"encoding/json/v2"
+	"errors"
+	"flag"
 	"fmt"
-	"log"
 	"math/rand/v2"
 	"os"
 	"path/filepath"
@@ -19,70 +20,55 @@ const (
 	BaseGameLibDir     string = "/heroic/store_cache/"
 )
 
-func getLibsDir() string {
+func getLibsDir() (string, error) {
 	configDir, err := os.UserConfigDir()
 	if err != nil {
-		log.Fatal(err)
+		return "", err
 	}
 
-	return filepath.Join(configDir, BaseGameLibDir)
+	return filepath.Join(configDir, BaseGameLibDir), nil
 }
 
-func collectGameEntries() []gstructs.GameEntry {
-	var unfilteredGames []gstructs.GameEntry
-
-	libsDir := getLibsDir()
-
-	// amazon lib
-
-	amazonLibPath := filepath.Join(libsDir, AmazonGamesLibPath)
-	f, err := os.Open(amazonLibPath)
+func loadGameEntries(path string) ([]gstructs.GameEntry, error) {
+	f, err := os.Open(path)
 	if err != nil {
-		log.Fatal(err)
+		return nil, fmt.Errorf("could not open %q: %w", path, err)
 	}
 	defer f.Close()
 
-	var aLib gstructs.GameLib
-	if err := json.UnmarshalRead(f, &aLib); err != nil {
-		log.Fatal(err)
+	var lib gstructs.LibraryFile
+	if err := json.UnmarshalRead(f, &lib); err != nil {
+		return nil, fmt.Errorf("could not parse %q: %w", path, err)
 	}
 
-	unfilteredGames = append(unfilteredGames, aLib.Games...)
+	return append(lib.Library, lib.Games...), nil
+}
 
-	// epic lib
-	// yes i know there is code reuse. its fine for now.
-
-	epicLibPath := filepath.Join(libsDir, EpicGamesLibPath)
-	ef, err := os.Open(epicLibPath)
+func collectGameEntries() ([]gstructs.GameEntry, error) {
+	libsDir, err := getLibsDir()
 	if err != nil {
-		log.Fatal(err)
-	}
-	defer ef.Close()
-
-	var eLib gstructs.GameLib
-	if err := json.UnmarshalRead(ef, &eLib); err != nil {
-		log.Fatal(err)
+		return nil, fmt.Errorf("could not locate the user config directory: %w", err)
 	}
 
-	unfilteredGames = append(unfilteredGames, eLib.Games...)
-
-	// gog lib
-
-	gogLibPath := filepath.Join(libsDir, GogGamesLibPath)
-	gf, err := os.Open(gogLibPath)
-	if err != nil {
-		log.Fatal(err)
-	}
-	defer gf.Close()
-
-	var gLib gstructs.GogLib
-	if err := json.UnmarshalRead(gf, &gLib); err != nil {
-		log.Fatal(err)
+	sources := []struct {
+		platform string
+		filename string
+	}{
+		{"Amazon Games", AmazonGamesLibPath},
+		{"Epic Games", EpicGamesLibPath},
+		{"GOG", GogGamesLibPath},
 	}
 
-	unfilteredGames = append(unfilteredGames, gLib.Games...)
+	var games []gstructs.GameEntry
+	for _, source := range sources {
+		entries, err := loadGameEntries(filepath.Join(libsDir, source.filename))
+		if err != nil {
+			return nil, fmt.Errorf("%s library: %w", source.platform, err)
+		}
+		games = append(games, entries...)
+	}
 
-	return unfilteredGames
+	return games, nil
 }
 
 // pickRandomItems randomly chooses the specified number of items from the input slice and returns the randomized slice of items. No duplicates allowed.
@@ -111,11 +97,26 @@ func pickRandomItems[T any](items []T, x int) []T {
 }
 
 func main() {
-	flags := setupFlags()
-	unfilteredGames := collectGameEntries()
+	flags, err := setupFlags(os.Args[1:])
+	if err != nil {
+		if errors.Is(err, flag.ErrHelp) {
+			return
+		}
+		fmt.Fprintf(os.Stderr, "Error: %v\n", err)
+		fmt.Fprintln(os.Stderr, "Run 'pick-random-heroic-game -h' for usage.")
+		os.Exit(1)
+	}
+
+	unfilteredGames, err := collectGameEntries()
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "Error: %v\n", err)
+		fmt.Fprintln(os.Stderr, "Check that Heroic Games Launcher has been opened at least once.")
+		os.Exit(1)
+	}
 
 	if len(unfilteredGames) <= 0 {
-		log.Fatal("No Games found.")
+		fmt.Fprintln(os.Stderr, "Error: no games found in your Heroic libraries.")
+		os.Exit(1)
 	}
 
 	filteredGames := filterGames(unfilteredGames, flags)
