@@ -8,7 +8,7 @@ import (
 )
 
 func filterGames(games []gstructs.GameEntry, flags Flags) []gstructs.GameEntry {
-	var resultGames []gstructs.GameEntry = games
+	resultGames := slices.Clone(games)
 
 	if flags.Installed.Value != nil {
 		if *flags.Installed.Value { // Only return installed games
