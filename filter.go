@@ -26,9 +26,7 @@ func filterGames(games []gstructs.GameEntry, flags Flags) []gstructs.GameEntry {
 		}
 	}
 
-	if flags.IncludeDLC {
-		resultGames = slices.DeleteFunc(resultGames, func(g gstructs.GameEntry) bool { return !g.InstallInfo.IsDLC })
-	} else {
+	if !flags.IncludeDLC {
 		resultGames = slices.DeleteFunc(resultGames, func(g gstructs.GameEntry) bool { return g.InstallInfo.IsDLC })
 	}
 
